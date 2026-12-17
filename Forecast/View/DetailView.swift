@@ -8,26 +8,30 @@
 import SwiftUI
 
 struct DetailView: View {
-    @StateObject var weatherVM: WeatherViewModel
+    @ObservedObject var weatherVM: WeatherViewModel
     
     var body: some View {
-        if let current = weatherVM.current {
+        if let weather = weatherVM.weather,
+           let today = weather.forecast.forecastday.first {
+            let current = weather.current
+
             Divider()
             VStack(alignment: .leading) {
                 HStack {
                     VStack(alignment: .leading) {
-                        DetailCell(title: "Sunrise", detail: "\(current.sunrise.hourMinuteAmPm(weatherVM.timeZoneOffset))")
-                        DetailCell(title: "Pressure", detail: "\(current.pressure) hPa")
-                        DetailCell(title: "Visibility", detail: "\(current.visibility/1000) Km")
+                        DetailCell(title: "Sunrise", detail: today.astro.sunrise)
+                        DetailCell(title: "Pressure", detail: "\(current.pressureMB) hPa")
+                        DetailCell(title: "Visibility", detail: "\(current.visKM.roundedString(to: 1)) Km")
                     }
                     Divider()
                     VStack(alignment: .leading) {
-                        DetailCell(title: "Sunset", detail: "\(current.sunset.hourMinuteAmPm(weatherVM.timeZoneOffset))")
-                        DetailCell(title: "Wind", detail: "\(current.windSpeedWithDirection)")
-                        DetailCell(title: "UV Index", detail: current.uvi.roundedString(to: 0))
+                        DetailCell(title: "Sunset", detail: today.astro.sunset)
+                        DetailCell(title: "Wind", detail: current.windSpeedWithDirection)
+                        DetailCell(title: "UV Index", detail: current.uv.roundedString(to: 0))
                     }
                 }
-            }.padding(.horizontal)
+            }
+            .padding(.horizontal)
         }
     }
 }

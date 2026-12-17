@@ -8,43 +8,42 @@
 import SwiftUI
 
 struct DailyView: View {
-    @StateObject var weatherVM: WeatherViewModel
+    @ObservedObject var weatherVM: WeatherViewModel
     
     var body: some View {
-        if let daily = weatherVM.daily {
-            Divider()
-            VStack(alignment: .leading) {
-                Text("Daily Forecast").bold()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack {
-                        ForEach(daily, id: \.dt) { day in
-                            ZStack {
-                                VStack {
-                                    Text(daily[0].dt == day.dt ? "Today": day.dt.dayDateMonth).font(.title)
-                                    HStack {
-                                        Text("Max \(day.temp.max.roundedString(to: 0))°")
-                                        Divider()
-                                        Divider()
-                                        Text("Min \(day.temp.min.roundedString(to: 0))°")
-                                    }
-                                    Image(systemName: day.weather[0].iconImage)
-                                        .renderingMode(.original)
-                                        .font(.system(size: 25))
-                                        .padding(4)
-                                    HStack {
-                                        Text("Rain: \((day.pop * 100).roundedString(to: 0))%")
-                                        Divider()
-                                        Divider()
-                                        Text("Cloud: \(day.clouds)%")
-                                    }
-                                }.padding()
-                            }
-                            .background(Color(.red).opacity(0.35))
-                            .cornerRadius(12)
+        let daily = weatherVM.weather!.forecast.forecastday
+        Divider()
+        VStack(alignment: .leading) {
+            Text("Daily Forecast").bold()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack {
+                    ForEach(daily, id: \.date) { day in
+                        ZStack {
+                            VStack {
+                                Text(daily[0].date == day.date ? "Today" : day.dateEpoch.dayDateMonth).font(.title)
+                                HStack {
+                                    Text("Max \(day.day.maxtempC.roundedString(to: 0))°")
+                                    Divider()
+                                    Divider()
+                                    Text("Min \(day.day.mintempC.roundedString(to: 0))°")
+                                }
+                                Image(systemName: day.day.condition.iconImage)
+                                    .renderingMode(.original)
+                                    .font(.system(size: 25))
+                                    .padding(4)
+                                HStack {
+                                    Text("Rain: \(day.day.dailyChanceOfRain)%")
+                                    Divider()
+                                    Divider()
+                                    Text("Humidity: \(day.day.avghumidity)%")
+                                }
+                            }.padding()
                         }
+                        .background(Color(.red).opacity(0.35))
+                        .cornerRadius(12)
                     }
                 }
-            }.padding(.horizontal,8)
-        }
+            }
+        }.padding(.horizontal,8)
     }
 }

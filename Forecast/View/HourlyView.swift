@@ -8,32 +8,33 @@
 import SwiftUI
 
 struct HourlyView: View {
-    @StateObject var weatherVM: WeatherViewModel
+    @ObservedObject var weatherVM: WeatherViewModel
     
     var body: some View {
-        if let hourly = weatherVM.hourly {
+        if let forecast = weatherVM.weather?.forecast {
+            let hourly = forecast.forecastday.flatMap(\.hour)
             Divider()
             VStack(alignment: .leading) {
                 Text("Hourly Forecast").bold()
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack {
-                        ForEach(hourly, id: \.dt) { hour in
+                        ForEach(hourly, id: \.timeEpoch) { hour in
                             ZStack {
                                 VStack {
-                                    Text(hour.dt.hourMinuteAmPm(weatherVM.timeZoneOffset)).font(.title)
+                                    Text((hour.timeEpoch?.hourMinuteAmPm())!).font(.title)
                                     HStack {
-                                        Text("\(hour.temp.roundedString(to: 0))°")
+                                        Text("\(hour.tempC.roundedString(to: 0))°")
                                         Divider()
                                         Divider()
-                                        Image(systemName: hour.weather[0].iconImage).renderingMode(.original)
+                                        Image(systemName: hour.condition.iconImage).renderingMode(.original)
                                     }
                                     .font(.system(size: 24))
                                     .padding()
                                     HStack {
-                                        Text("Rain: \((hour.pop * 100).roundedString(to: 0))%")
+                                        Text("Rain: \(hour.chanceOfRain)%")
                                         Divider()
                                         Divider()
-                                        Text("Cloud: \(hour.clouds)%")
+                                        Text("Cloud: \(hour.cloud)%")
                                     }
                                 }.padding()
                             }

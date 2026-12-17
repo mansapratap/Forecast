@@ -8,121 +8,278 @@
 import SwiftUI
 import CoreLocation
 
+@MainActor
 final class WeatherViewModel: NSObject, ObservableObject {
-    
-    // MARK: - Properties
-    @Published var showAlert = false
+
+    // MARK: - Published Properties
+
     @Published var isLoading = true
-    @Published var appError: AppError? = nil
-    
+    @Published var showAlert = false
+    @Published var appError: AppError?
+
     @Published var searchedCityName = ""
-    @Published var currentCityName = ""
-    @Published var timeZoneOffset = 0
-    
-    @Published var current: WeatherDataModel.Current?
-    @Published var daily: [WeatherDataModel.Daily]?
-    @Published var hourly: [WeatherDataModel.Hourly]?
-    
-    let apiService = APIService.shared
-    let locationManager = CLLocationManager()
-    
+
+    @Published var weather: WeatherDataModel?
+
+    // MARK: - Dependencies
+
+    private let apiService = APIService.shared
+    private let locationManager = CLLocationManager()
+
+    // MARK: - Private Properties
+
+    private var isLocationUpdating = false
+    private var activeRequestID = UUID()
+
+    // MARK: - API Configuration
+
+    private let forecastDays = 7
+
     // MARK: - Initialization
+
     override init() {
         super.init()
+
         locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
+        locationManager.distanceFilter = 1000
+
         locationManager.requestWhenInUseAuthorization()
-        requestLocation()
     }
-    
-    // MARK: - Class Methods
+
+    // MARK: - Location Permission
+
+    private func requestLocationPermission() {
+
+        switch locationManager.authorizationStatus {
+
+        case .notDetermined:
+            break
+
+        case .authorizedWhenInUse, .authorizedAlways:
+            requestLocation()
+
+        case .denied:
+            isLoading = false
+            showAlert = true
+
+        case .restricted:
+            isLoading = false
+            appError = AppError(
+                errorString: "Location access is restricted."
+            )
+
+        @unknown default:
+            isLoading = false
+        }
+    }
+
+    // MARK: - Request Location
+
+    private func requestLocation() {
+
+        guard !isLocationUpdating else { return }
+
+        isLoading = true
+        isLocationUpdating = true
+
+        locationManager.startUpdatingLocation()
+    }
+
+    // MARK: - Stop Location
+
+    private func stopLocationUpdates() {
+
+        locationManager.stopUpdatingLocation()
+        isLocationUpdating = false
+    }
+
+    // MARK: - Current Weather
+
     func getWeather() {
-        if let location = locationManager.location {
-            performWeatherRequest(with: location)
-        }
+
+        requestLocationPermission()
     }
-    
+
+    // MARK: - Search City
+
     func fetchWeatherByCityName() {
-        if searchedCityName != "" {
-            CLGeocoder().geocodeAddressString(searchedCityName) { (placemarks, error) in
-                if let location = placemarks?.first?.location {
-                    self.performWeatherRequest(with: location)
-                }
-            }
+
+        let city = searchedCityName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
+        guard !city.isEmpty else {
+
+            appError = AppError(
+                errorString: "Please enter a city name."
+            )
+            return
         }
+
+        fetchWeather(query: city)
     }
-    
-    func performWeatherRequest(with location: CLLocation) {
-        API.checkForAPIKey()
-        let coordinate = location.coordinate
-        let urlString = "https://api.openweathermap.org/data/2.5/onecall?lat=\(coordinate.latitude)&lon=\(coordinate.longitude)&exclude=minutely,alerts&appid=\(API.key)&units=metric"
-        apiService.getJSON(urlString: urlString) { (result: Result<WeatherDataModel, APIService.APIError>) in
-            switch result {
-            case .success(let result):
-                DispatchQueue.main.async { [weak self] in
-                    self?.timeZoneOffset = result.timezone_offset
-                    self?.current = result.current
-                    self?.daily = result.daily
-                    self?.hourly = result.hourly
-                    self?.getCityName(of: location)
-                    self?.isLoading = false
-                    self?.searchedCityName = ""
+
+    // MARK: - Fetch Weather
+
+    private func fetchWeather(query: String) {
+
+        activeRequestID = UUID()
+        let requestID = activeRequestID
+
+        isLoading = true
+        appError = nil
+
+        var components = URLComponents(
+            string: "https://api.weatherapi.com/v1/forecast.json"
+        )
+
+        components?.queryItems = [
+
+            URLQueryItem(
+                name: "key",
+                value: API.key
+            ),
+
+            URLQueryItem(
+                name: "q",
+                value: query
+            ),
+
+            URLQueryItem(
+                name: "days",
+                value: String(forecastDays)
+            ),
+
+            URLQueryItem(
+                name: "aqi",
+                value: "no"
+            ),
+
+            URLQueryItem(
+                name: "alerts",
+                value: "no"
+            )
+        ]
+
+        guard let urlString = components?.url?.absoluteString else {
+
+            isLoading = false
+
+            appError = AppError(
+                errorString: "Unable to create weather URL."
+            )
+
+            return
+        }
+
+        apiService.getJSON(urlString: urlString) {
+            [weak self] (result: Result<
+                WeatherDataModel,
+                APIService.APIError
+            >) in
+
+            Task { @MainActor in
+
+                guard let self = self,
+                      self.activeRequestID == requestID else {
+                    return
                 }
-            case .failure(let apiError):
-                print("mansaError: \(apiError.localizedDescription)")
-                DispatchQueue.main.async {
+
+                switch result {
+
+                case .success(let weatherData):
+
+                    self.weather = weatherData
+                    self.searchedCityName = ""
                     self.isLoading = false
-                    self.appError = AppError(errorString: "\(result)")
+
+                case .failure(let error):
+
+                    self.isLoading = false
+
+                    self.appError = AppError(
+                        errorString: error.localizedDescription
+                    )
+
+                    print(
+                        "Weather API Error: \(error.localizedDescription)"
+                    )
                 }
             }
         }
     }
-    
-    func getCityName(of location: CLLocation) {
-        CLGeocoder().reverseGeocodeLocation(location) { (placemarks, error) in
-            if let placemark = placemarks?.first {
-                self.currentCityName = "\(placemark.locality ?? "") \(placemark.country ?? "")"
-            }
-        }
+
+    // MARK: - Retry Location
+
+    func retryLocationRequest() {
+
+        appError = nil
+        showAlert = false
+
+        requestLocationPermission()
+    }
+
+    // MARK: - Clear Error
+
+    func clearError() {
+
+        appError = nil
+        showAlert = false
     }
 }
 
 // MARK: - CLLocationManagerDelegate
+
 extension WeatherViewModel: CLLocationManagerDelegate {
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        requestLocation()
+
+    func locationManagerDidChangeAuthorization(
+        _ manager: CLLocationManager
+    ) {
+
+        requestLocationPermission()
     }
-    
-    private func requestLocation() {
-        guard CLLocationManager.locationServicesEnabled() else { return }
-        
-        switch locationAuthorizationStatus() {
-        case .notDetermined, .authorizedAlways, .authorizedWhenInUse:
-            locationManager.desiredAccuracy = kCLLocationAccuracyBest
-            locationManager.requestLocation()
-        case .restricted: break
-        case .denied: showAlert = true; isLoading = false
-        @unknown default: break
+
+    func locationManager(
+        _ manager: CLLocationManager,
+        didUpdateLocations locations: [CLLocation]
+    ) {
+
+        guard let location = locations.last else { return }
+
+        guard location.horizontalAccuracy >= 0,
+              location.horizontalAccuracy <= 10000,
+              abs(location.timestamp.timeIntervalSinceNow) < 60 else {
+            return
         }
+
+        stopLocationUpdates()
+
+        let query = "\(location.coordinate.latitude),\(location.coordinate.longitude)"
+
+        fetchWeather(query: query)
     }
-    
-    func locationAuthorizationStatus() -> CLAuthorizationStatus {
-        let locationManager = CLLocationManager()
-        var locationAuthorizationStatus : CLAuthorizationStatus
-        if #available(macCatalyst 14.0, *), #available(iOS 14.0, *) {
-            locationAuthorizationStatus =  locationManager.authorizationStatus
-        } else {
-            // Fallback on earlier versions
-            locationAuthorizationStatus = CLLocationManager.authorizationStatus()
+
+    func locationManager(
+        _ manager: CLLocationManager,
+        didFailWithError error: Error
+    ) {
+
+        if let locationError = error as? CLError,
+           locationError.code == .locationUnknown {
+
+            print("Waiting for a valid location...")
+            return
         }
-        return locationAuthorizationStatus
-    }
-    
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        getWeather()
-    }
-    
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        self.isLoading = false
-        print(error.localizedDescription)
+
+        stopLocationUpdates()
+
+        isLoading = false
+
+        appError = AppError(
+            errorString: error.localizedDescription
+        )
+
+        print("Location Error: \(error.localizedDescription)")
     }
 }

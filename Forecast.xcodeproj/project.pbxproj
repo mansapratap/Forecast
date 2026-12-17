@@ -372,7 +372,7 @@
 				DEVELOPMENT_TEAM = 46R9VD747A;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = Forecast/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -394,7 +394,7 @@
 				DEVELOPMENT_TEAM = 46R9VD747A;
 				ENABLE_PREVIEWS = YES;
 				INFOPLIST_FILE = Forecast/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 14.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.6;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
